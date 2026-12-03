@@ -18,6 +18,7 @@ export class Actor {
     readonly cells: ActorCell[] = []
     private readonly ejectedPool: EjectedMass[] = []
     private nextEjectedIndex = 0
+    readonly name: string
     private readonly focus = new Phaser.Math.Vector2()
     private readonly target = new Phaser.Math.Vector2()
     constructor(
@@ -28,6 +29,7 @@ export class Actor {
         color = ACTOR_COLOR,
         ejectedMassCapacity = MAX_EJECTED_MASSES
     ) {
+        this.name = name
         this.target.set(x, y)
         for (let i = 0; i < ACTOR_MAX_CELLS; i++) {
             const cell = new ActorCell(scene, x, y, name, color)
