@@ -55,13 +55,31 @@ export const PLAYER_HIGHLIGHT_ALPHA = 0.15
 /** Los elementos visuales escalan con la célula, pero se limitan para no resultar ilegibles. */
 export const PLAYER_VISUAL_MAX_SCALE = 4
 export const PLAYER_LABEL_FONT_FAMILY = 'Arial, sans-serif'
-export const PLAYER_LABEL_FONT_SIZE = '18px'
+export const PLAYER_LABEL_FONT_SIZE = 18
+/** Tope del nombre: un radio enorme no debe producir un texto desproporcionado. */
+export const PLAYER_LABEL_MAX_FONT_SIZE = 36
 export const PLAYER_LABEL_COLOR = '#ffffff'
 export const PLAYER_LABEL_STROKE_COLOR = '#0b1220'
 export const PLAYER_LABEL_STROKE_WIDTH = 4
 export const SPAWN_MARGIN = 320
 export const DEFAULT_PLAYER_NAME = 'Invitado'
 export const MAX_NAME_LENGTH = 16
+
+// ---------------------------------------------------------------------------
+// Split y fusión de células
+// ---------------------------------------------------------------------------
+/** Máximo de células que puede tener un jugador (como en Agar.io). */
+export const PLAYER_MAX_CELLS = 16
+/** Masa mínima que debe tener una célula para poder dividirse. */
+export const SPLIT_MIN_MASS = PLAYER_START_MASS * 2
+/** Velocidad con la que sale disparada la célula recién creada. */
+export const SPLIT_LAUNCH_SPEED = 1300
+/** Distancia inicial entre las dos células para que no nazcan superpuestas. */
+export const SPLIT_SPAWN_GAP = 4
+/** Tiempo que debe pasar antes de que una célula pueda volver a fusionarse (ms). */
+export const CELL_MERGE_DELAY_MS = 15000
+/** Fracción del radio de la célula mayor dentro de la cual se fusionan dos células. */
+export const CELL_MERGE_DISTANCE_FACTOR = 0.9
 
 // ---------------------------------------------------------------------------
 // Movimiento

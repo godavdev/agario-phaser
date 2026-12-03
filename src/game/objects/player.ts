@@ -1,97 +1,160 @@
 import Phaser from 'phaser'
-import { MAX_DELTA_MS, MIN_SPEED_FACTOR, MOVE_BRAKE_DISTANCE, MOVE_DEAD_ZONE, MOVE_SPEED, MOVEMENT_SMOOTHING, PLAYER_COLOR, PLAYER_DEPTH, PLAYER_HIGHLIGHT_ALPHA, PLAYER_HIGHLIGHT_COLOR, PLAYER_HIGHLIGHT_OFFSET_X, PLAYER_HIGHLIGHT_OFFSET_Y, PLAYER_HIGHLIGHT_RADIUS, PLAYER_LABEL_COLOR, PLAYER_LABEL_FONT_FAMILY, PLAYER_LABEL_FONT_SIZE, PLAYER_LABEL_STROKE_COLOR, PLAYER_LABEL_STROKE_WIDTH, PLAYER_MAX_MASS, PLAYER_RADIUS, PLAYER_START_MASS, PLAYER_STROKE_ALPHA, PLAYER_STROKE_COLOR, PLAYER_STROKE_WIDTH, PLAYER_VISUAL_MAX_SCALE, SPEED_MASS_EXPONENT, WORLD_SIZE, massToRadius } from '../constants'
+import {
+    CELL_MERGE_DISTANCE_FACTOR,
+    PLAYER_MAX_CELLS,
+    PLAYER_START_MASS,
+    SPLIT_LAUNCH_SPEED,
+    SPLIT_MIN_MASS,
+    SPLIT_SPAWN_GAP,
+} from '../constants'
+import { PlayerCell } from './player-cell'
 
-export class Player extends Phaser.GameObjects.Container {
-    private vx = 0
-    private vy = 0
-    private mass = PLAYER_START_MASS
-    private target = new Phaser.Math.Vector2()
-
-    private readonly cell: Phaser.GameObjects.Arc
-    private readonly highlight: Phaser.GameObjects.Arc
-    private readonly label: Phaser.GameObjects.Text
+/** Gestiona las células del jugador: split, fusión y centro de masa para la cámara. */
+export class Player {
+    /** Todas las células, incluidas las que están en la reserva. La escena registra aquí los overlaps. */
+    readonly cells: PlayerCell[] = []
+    private readonly focus = new Phaser.Math.Vector2()
+    private readonly target = new Phaser.Math.Vector2()
 
     constructor(scene: Phaser.Scene, x: number, y: number, name: string) {
-        super(scene, x, y)
-
-        this.cell = scene.add.circle(0, 0, PLAYER_RADIUS, PLAYER_COLOR)
-        this.cell.setStrokeStyle(PLAYER_STROKE_WIDTH, PLAYER_STROKE_COLOR, PLAYER_STROKE_ALPHA)
-        this.highlight = scene.add.circle(PLAYER_HIGHLIGHT_OFFSET_X, PLAYER_HIGHLIGHT_OFFSET_Y, PLAYER_HIGHLIGHT_RADIUS, PLAYER_HIGHLIGHT_COLOR, PLAYER_HIGHLIGHT_ALPHA)
-        this.label = scene.add.text(0, 0, name, {
-            fontFamily: PLAYER_LABEL_FONT_FAMILY,
-            fontSize: PLAYER_LABEL_FONT_SIZE,
-            color: PLAYER_LABEL_COLOR,
-            stroke: PLAYER_LABEL_STROKE_COLOR,
-            strokeThickness: PLAYER_LABEL_STROKE_WIDTH,
-        }).setOrigin(0.5)
-
-        this.add([this.cell, this.highlight, this.label])
-        this.setDepth(PLAYER_DEPTH)
-
-        scene.physics.add.existing(this)
-        const body = this.body as Phaser.Physics.Arcade.Body
-        body.moves = false
-        body.setAllowGravity(false)
-        this.syncSize()
+        this.target.set(x, y)
+        for (let i = 0; i < PLAYER_MAX_CELLS; i++) {
+            const cell = new PlayerCell(scene, x, y, name)
+            cell.deactivate()
+            scene.add.existing(cell)
+            this.cells.push(cell)
+        }
+        this.cells[0].activate(x, y, PLAYER_START_MASS, x, y)
+        this.updateFocus()
     }
 
-    get radius() {
-        return massToRadius(this.mass)
-    }
-
-    get currentMass() {
-        return this.mass
+    /** Centro de masa del jugador: el punto que debe seguir la cámara. */
+    get cameraFocus() {
+        return this.focus
     }
 
     setTarget(x: number, y: number) {
         this.target.set(x, y)
+        for (const cell of this.cells) {
+            if (cell.active) cell.setTarget(x, y)
+        }
     }
 
-    addMass(amount: number) {
-        this.mass = Math.min(PLAYER_MAX_MASS, this.mass + Math.max(0, amount))
-        this.syncSize()
+    /** Divide cada célula con masa suficiente y lanza la nueva mitad hacia el punto indicado. */
+    split(aimX: number, aimY: number) {
+        // Las hijas se sacan de la reserva de este mismo array: hay que congelar
+        // qué células se van a dividir ANTES de activar ninguna, o el bucle
+        // podría alcanzar una hija recién creada y dividirla otra vez.
+        const cellsToSplit = this.cells.filter(cell => cell.active && cell.currentMass >= SPLIT_MIN_MASS)
+        let freeCells = PLAYER_MAX_CELLS - this.activeCells
+        if (cellsToSplit.length === 0 || freeCells === 0) return
+
+        for (const cell of cellsToSplit) {
+            if (freeCells === 0) break
+
+            const newCell = this.cells.find(candidate => !candidate.active)
+            if (!newCell) break
+
+            const dx = aimX - cell.x
+            const dy = aimY - cell.y
+            const length = Math.hypot(dx, dy)
+            const directionX = length > 0 ? dx / length : 0
+            const directionY = length > 0 ? dy / length : -1
+
+            const mass = cell.halveMass()
+            newCell.activate(
+                cell.x + directionX * SPLIT_SPAWN_GAP,
+                cell.y + directionY * SPLIT_SPAWN_GAP,
+                mass,
+                this.target.x,
+                this.target.y
+            )
+            newCell.launch(directionX, directionY, SPLIT_LAUNCH_SPEED)
+            freeCells--
+        }
     }
 
-    preUpdate(_time: number, delta: number) {
-        const dt = Math.min(delta, MAX_DELTA_MS) / 1000
-        const dx = this.target.x - this.x
-        const dy = this.target.y - this.y
-        const distance = Math.hypot(dx, dy)
+    update() {
+        this.resolveCellCollisions()
+        this.mergeCells()
+        this.updateFocus()
+    }
 
-        let desiredVx = 0
-        let desiredVy = 0
+    private get activeCells() {
+        return this.cells.reduce((count, cell) => count + (cell.active ? 1 : 0), 0)
+    }
 
-        if (distance > MOVE_DEAD_ZONE) {
-            const sizeFactor = this.mass > 0 ? Math.max(
-                MIN_SPEED_FACTOR,
-                Math.pow(PLAYER_START_MASS / this.mass, SPEED_MASS_EXPONENT)
-            ) : MIN_SPEED_FACTOR
+    /**
+     * Mientras alguna de las dos células siga en cooldown se empujan para no superponerse.
+     * Cuando ambas pueden fusionarse se permite la superposición y `mergeCells` las absorbe.
+     */
+    private resolveCellCollisions() {
+        for (let i = 0; i < this.cells.length; i++) {
+            const a = this.cells[i]
+            if (!a.active) continue
 
-            const speed = MOVE_SPEED * sizeFactor * Math.min(1, distance / MOVE_BRAKE_DISTANCE)
-            desiredVx = (dx / distance) * speed
-            desiredVy = (dy / distance) * speed
+            for (let j = i + 1; j < this.cells.length; j++) {
+                const b = this.cells[j]
+                if (!b.active || (a.canMerge && b.canMerge)) continue
+
+                const dx = b.x - a.x
+                const dy = b.y - a.y
+                const minDistance = a.radius + b.radius
+                const distance = Math.hypot(dx, dy)
+                if (distance >= minDistance) continue
+
+                const nx = distance > 0 ? dx / distance : 1
+                const ny = distance > 0 ? dy / distance : 0
+                const overlap = minDistance - distance
+                const totalMass = a.currentMass + b.currentMass
+                if (totalMass <= 0) continue
+
+                // La célula más ligera se mueve más, de modo que el centro de masa se conserva.
+                const aShare = (b.currentMass / totalMass) * overlap
+                const bShare = (a.currentMass / totalMass) * overlap
+                a.translate(-nx * aShare, -ny * aShare)
+                b.translate(nx * bShare, ny * bShare)
+            }
+        }
+    }
+
+    private mergeCells() {
+        for (let i = 0; i < this.cells.length; i++) {
+            const a = this.cells[i]
+            if (!a.active || !a.canMerge) continue
+
+            for (let j = i + 1; j < this.cells.length; j++) {
+                const b = this.cells[j]
+                if (!b.active || !b.canMerge) continue
+
+                const distance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y)
+                if (distance > Math.max(a.radius, b.radius) * CELL_MERGE_DISTANCE_FACTOR) continue
+
+                const keeper = a.currentMass >= b.currentMass ? a : b
+                const absorbed = keeper === a ? b : a
+                keeper.addMass(absorbed.currentMass)
+                absorbed.deactivate()
+
+                if (absorbed === a) break
+            }
+        }
+    }
+
+    private updateFocus() {
+        let totalMass = 0
+        let x = 0
+        let y = 0
+
+        for (const cell of this.cells) {
+            if (!cell.active) continue
+            const mass = cell.currentMass
+            totalMass += mass
+            x += cell.x * mass
+            y += cell.y * mass
         }
 
-        const blend = 1 - Math.exp(-MOVEMENT_SMOOTHING * dt)
-        this.vx += (desiredVx - this.vx) * blend
-        this.vy += (desiredVy - this.vy) * blend
-
-        this.x = Phaser.Math.Clamp(this.x + this.vx * dt, this.radius, WORLD_SIZE - this.radius)
-        this.y = Phaser.Math.Clamp(this.y + this.vy * dt, this.radius, WORLD_SIZE - this.radius)
-    }
-
-    private syncSize() {
-        const newRadius = this.radius
-        this.cell.setRadius(newRadius)
-        this.setSize(newRadius * 2, newRadius * 2)
-            ; (this.body as Phaser.Physics.Arcade.Body).setCircle(newRadius)
-
-        const visualScale = Math.min(newRadius / PLAYER_RADIUS, PLAYER_VISUAL_MAX_SCALE)
-        this.highlight.setPosition(
-            PLAYER_HIGHLIGHT_OFFSET_X * visualScale,
-            PLAYER_HIGHLIGHT_OFFSET_Y * visualScale
-        )
-        this.highlight.setRadius(PLAYER_HIGHLIGHT_RADIUS * visualScale)
-        this.label.setScale(visualScale)
+        if (totalMass > 0) {
+            this.focus.set(x / totalMass, y / totalMass)
+        }
     }
 }
