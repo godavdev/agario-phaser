@@ -5,35 +5,43 @@ import {
     EJECT_MIN_CELL_MASS,
     EJECT_SPAWN_GAP,
     MAX_EJECTED_MASSES,
-    PLAYER_MAX_CELLS,
-    PLAYER_START_MASS,
+    ACTOR_COLOR,
+    ACTOR_MAX_CELLS,
+    ACTOR_START_MASS,
     SPLIT_LAUNCH_SPEED,
     SPLIT_MIN_MASS,
     SPLIT_SPAWN_GAP,
 } from '../constants'
 import { EjectedMass } from './ejected-mass'
-import { PlayerCell } from './player-cell'
+import { ActorCell } from './actor-cell'
 
-/** Gestiona las células del jugador: split, fusión y centro de masa para la cámara. */
-export class Player {
+/** Estado y acciones comunes de un actor: células, movimiento, split, fusión y expulsión. */
+export class Actor {
     /** Todas las células, incluidas las que están en la reserva. La escena registra aquí los overlaps. */
-    readonly cells: PlayerCell[] = []
+    readonly cells: ActorCell[] = []
     private readonly ejectedPool: EjectedMass[] = []
     private nextEjectedIndex = 0
     private readonly focus = new Phaser.Math.Vector2()
     private readonly target = new Phaser.Math.Vector2()
 
-    constructor(scene: Phaser.Scene, x: number, y: number, name: string) {
+    constructor(
+        scene: Phaser.Scene,
+        x: number,
+        y: number,
+        name: string,
+        color = ACTOR_COLOR,
+        ejectedMassCapacity = MAX_EJECTED_MASSES
+    ) {
         this.target.set(x, y)
-        for (let i = 0; i < PLAYER_MAX_CELLS; i++) {
-            const cell = new PlayerCell(scene, x, y, name)
+        for (let i = 0; i < ACTOR_MAX_CELLS; i++) {
+            const cell = new ActorCell(scene, x, y, name, color)
             cell.deactivate()
             scene.add.existing(cell)
             this.cells.push(cell)
         }
-        this.cells[0].activate(x, y, PLAYER_START_MASS, x, y)
+        this.cells[0].activate(x, y, ACTOR_START_MASS, x, y)
 
-        for (let i = 0; i < MAX_EJECTED_MASSES; i++) {
+        for (let i = 0; i < ejectedMassCapacity; i++) {
             const mass = new EjectedMass(scene)
             scene.add.existing(mass)
             this.ejectedPool.push(mass)
@@ -42,9 +50,29 @@ export class Player {
         this.updateFocus()
     }
 
-    /** Centro de masa del jugador: el punto que debe seguir la cámara. */
+    /** Centro de masa del actor; la cámara puede seguirlo cuando sea el actor humano. */
     get cameraFocus() {
         return this.focus
+    }
+
+    get isAlive() {
+        return this.cells.some(cell => cell.active)
+    }
+
+    /** Reinicia las células tras una eliminación para que el actor pueda volver a jugar. */
+    respawn(x: number, y: number) {
+        for (const cell of this.cells) cell.deactivate()
+        this.target.set(x, y)
+        this.cells[0].activate(x, y, ACTOR_START_MASS, x, y)
+        this.updateFocus()
+    }
+
+    /** Transfiere la masa de una célula eliminada a la célula que la consumió. */
+    consumeCell(eater: ActorCell, target: ActorCell) {
+        if (!eater.active || !target.active) return false
+        eater.addMass(target.currentMass)
+        target.deactivate()
+        return true
     }
 
     /** Todas las piezas expulsadas, activas o en reserva. La escena registra aquí el overlap. */
@@ -65,7 +93,7 @@ export class Player {
         // qué células se van a dividir ANTES de activar ninguna, o el bucle
         // podría alcanzar una hija recién creada y dividirla otra vez.
         const cellsToSplit = this.cells.filter(cell => cell.active && cell.currentMass >= SPLIT_MIN_MASS)
-        let freeCells = PLAYER_MAX_CELLS - this.activeCells
+        let freeCells = ACTOR_MAX_CELLS - this.activeCells
         if (cellsToSplit.length === 0 || freeCells === 0) return
 
         for (const cell of cellsToSplit) {
@@ -106,7 +134,8 @@ export class Player {
 
             // Reserva circular: si se llena, se reutiliza la pieza más antigua.
             const mass = this.ejectedPool[this.nextEjectedIndex]
-            this.nextEjectedIndex = (this.nextEjectedIndex + 1) % MAX_EJECTED_MASSES
+            if (!mass) continue
+            this.nextEjectedIndex = (this.nextEjectedIndex + 1) % this.ejectedPool.length
 
             cell.removeMass(EJECT_MASS)
             const distance = cell.radius + mass.radius + EJECT_SPAWN_GAP

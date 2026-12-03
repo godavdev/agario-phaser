@@ -60,8 +60,8 @@ export class FoodGroup extends Phaser.Physics.Arcade.Group {
         for (const food of this.getChildren() as Food[]) {
             const inView = food.active && food.x >= left && food.x <= right && food.y >= top && food.y <= bottom;
 
+            // El culling solo afecta al render: la física sigue activa para actores fuera de cámara.
             food.setVisible(inView);
-            (food.body as Phaser.Physics.Arcade.Body).enable = inView;
         }
     }
 }

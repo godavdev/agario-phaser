@@ -7,61 +7,61 @@ import {
     MOVE_DEAD_ZONE,
     MOVE_SPEED,
     MOVEMENT_SMOOTHING,
-    PLAYER_COLOR,
-    PLAYER_DEPTH,
-    PLAYER_HIGHLIGHT_ALPHA,
-    PLAYER_HIGHLIGHT_COLOR,
-    PLAYER_HIGHLIGHT_OFFSET_X,
-    PLAYER_HIGHLIGHT_OFFSET_Y,
-    PLAYER_HIGHLIGHT_RADIUS,
-    PLAYER_LABEL_COLOR,
-    PLAYER_LABEL_FONT_FAMILY,
-    PLAYER_LABEL_FONT_SIZE,
-    PLAYER_LABEL_MAX_FONT_SIZE,
-    PLAYER_LABEL_STROKE_COLOR,
-    PLAYER_LABEL_STROKE_WIDTH,
-    PLAYER_MAX_MASS,
-    PLAYER_RADIUS,
-    PLAYER_START_MASS,
-    PLAYER_STROKE_ALPHA,
-    PLAYER_STROKE_COLOR,
-    PLAYER_STROKE_WIDTH,
-    PLAYER_VISUAL_MAX_SCALE,
+    ACTOR_COLOR,
+    ACTOR_DEPTH,
+    ACTOR_HIGHLIGHT_ALPHA,
+    ACTOR_HIGHLIGHT_COLOR,
+    ACTOR_HIGHLIGHT_OFFSET_X,
+    ACTOR_HIGHLIGHT_OFFSET_Y,
+    ACTOR_HIGHLIGHT_RADIUS,
+    ACTOR_LABEL_COLOR,
+    ACTOR_LABEL_FONT_FAMILY,
+    ACTOR_LABEL_FONT_SIZE,
+    ACTOR_LABEL_MAX_FONT_SIZE,
+    ACTOR_LABEL_STROKE_COLOR,
+    ACTOR_LABEL_STROKE_WIDTH,
+    ACTOR_MAX_MASS,
+    ACTOR_RADIUS,
+    ACTOR_START_MASS,
+    ACTOR_STROKE_ALPHA,
+    ACTOR_STROKE_COLOR,
+    ACTOR_STROKE_WIDTH,
+    ACTOR_VISUAL_MAX_SCALE,
     SPEED_MASS_EXPONENT,
     WORLD_SIZE,
     massToRadius,
 } from '../constants'
 
-/** Una célula del jugador: dibujo, cuerpo físico, masa y movimiento propios. */
-export class PlayerCell extends Phaser.GameObjects.Container {
+/** Una célula de actor con dibujo, cuerpo físico, masa y movimiento propios. */
+export class ActorCell extends Phaser.GameObjects.Container {
     private vx = 0
     private vy = 0
-    private mass = PLAYER_START_MASS
+    private mass = ACTOR_START_MASS
     private mergeDelay = 0
-    private labelFontSize = PLAYER_LABEL_FONT_SIZE
+    private labelFontSize = ACTOR_LABEL_FONT_SIZE
     private readonly target = new Phaser.Math.Vector2()
 
     private readonly cell: Phaser.GameObjects.Arc
     private readonly highlight: Phaser.GameObjects.Arc
     private readonly label: Phaser.GameObjects.Text
 
-    constructor(scene: Phaser.Scene, x: number, y: number, name: string) {
+    constructor(scene: Phaser.Scene, x: number, y: number, name: string, color = ACTOR_COLOR) {
         super(scene, x, y)
 
-        this.cell = scene.add.circle(0, 0, PLAYER_RADIUS, PLAYER_COLOR)
-        this.cell.setStrokeStyle(PLAYER_STROKE_WIDTH, PLAYER_STROKE_COLOR, PLAYER_STROKE_ALPHA)
-        this.highlight = scene.add.circle(PLAYER_HIGHLIGHT_OFFSET_X, PLAYER_HIGHLIGHT_OFFSET_Y, PLAYER_HIGHLIGHT_RADIUS, PLAYER_HIGHLIGHT_COLOR, PLAYER_HIGHLIGHT_ALPHA)
+        this.cell = scene.add.circle(0, 0, ACTOR_RADIUS, color)
+        this.cell.setStrokeStyle(ACTOR_STROKE_WIDTH, ACTOR_STROKE_COLOR, ACTOR_STROKE_ALPHA)
+        this.highlight = scene.add.circle(ACTOR_HIGHLIGHT_OFFSET_X, ACTOR_HIGHLIGHT_OFFSET_Y, ACTOR_HIGHLIGHT_RADIUS, ACTOR_HIGHLIGHT_COLOR, ACTOR_HIGHLIGHT_ALPHA)
         this.label = scene.add.text(0, 0, name, {
-            fontFamily: PLAYER_LABEL_FONT_FAMILY,
-            fontSize: `${PLAYER_LABEL_FONT_SIZE}px`,
-            color: PLAYER_LABEL_COLOR,
-            stroke: PLAYER_LABEL_STROKE_COLOR,
-            strokeThickness: PLAYER_LABEL_STROKE_WIDTH,
+            fontFamily: ACTOR_LABEL_FONT_FAMILY,
+            fontSize: `${ACTOR_LABEL_FONT_SIZE}px`,
+            color: ACTOR_LABEL_COLOR,
+            stroke: ACTOR_LABEL_STROKE_COLOR,
+            strokeThickness: ACTOR_LABEL_STROKE_WIDTH,
         }).setOrigin(0.5)
         this.label.setResolution(globalThis.devicePixelRatio ?? 1)
 
         this.add([this.cell, this.highlight, this.label])
-        this.setDepth(PLAYER_DEPTH)
+        this.setDepth(ACTOR_DEPTH)
         this.target.set(x, y)
 
         scene.physics.add.existing(this)
@@ -114,7 +114,7 @@ export class PlayerCell extends Phaser.GameObjects.Container {
     }
 
     addMass(amount: number) {
-        this.mass = Math.min(PLAYER_MAX_MASS, this.mass + Math.max(0, amount))
+        this.mass = Math.min(ACTOR_MAX_MASS, this.mass + Math.max(0, amount))
         this.syncSize()
     }
 
@@ -163,7 +163,7 @@ export class PlayerCell extends Phaser.GameObjects.Container {
         if (distance > MOVE_DEAD_ZONE) {
             const sizeFactor = this.mass > 0 ? Math.max(
                 MIN_SPEED_FACTOR,
-                Math.pow(PLAYER_START_MASS / this.mass, SPEED_MASS_EXPONENT)
+                Math.pow(ACTOR_START_MASS / this.mass, SPEED_MASS_EXPONENT)
             ) : MIN_SPEED_FACTOR
 
             const speed = MOVE_SPEED * sizeFactor * Math.min(1, distance / MOVE_BRAKE_DISTANCE)
@@ -186,24 +186,26 @@ export class PlayerCell extends Phaser.GameObjects.Container {
 
     private syncSize() {
         const newRadius = this.radius
+        // Phaser dibuja primero las profundidades menores: la masa mayor queda encima.
+        this.setDepth(ACTOR_DEPTH + Math.log2(this.mass / ACTOR_START_MASS))
         this.cell.setRadius(newRadius)
         this.setSize(newRadius * 2, newRadius * 2)
             ; (this.body as Phaser.Physics.Arcade.Body).setCircle(newRadius)
 
-        const visualScale = Math.min(newRadius / PLAYER_RADIUS, PLAYER_VISUAL_MAX_SCALE)
+        const visualScale = Math.min(newRadius / ACTOR_RADIUS, ACTOR_VISUAL_MAX_SCALE)
         this.highlight.setPosition(
-            PLAYER_HIGHLIGHT_OFFSET_X * visualScale,
-            PLAYER_HIGHLIGHT_OFFSET_Y * visualScale
+            ACTOR_HIGHLIGHT_OFFSET_X * visualScale,
+            ACTOR_HIGHLIGHT_OFFSET_Y * visualScale
         )
-        this.highlight.setRadius(PLAYER_HIGHLIGHT_RADIUS * visualScale)
+        this.highlight.setRadius(ACTOR_HIGHLIGHT_RADIUS * visualScale)
 
         // Escalar un Text agranda su textura ya renderizada y difumina el nombre.
         // Lo redibujamos con el tamaño exacto (continuo); syncSize solo se llama
         // cuando cambia la masa, así que no se regenera la textura en cada frame.
         const fontSize = Phaser.Math.Clamp(
-            Math.round(PLAYER_LABEL_FONT_SIZE * visualScale * 10) / 10,
-            PLAYER_LABEL_FONT_SIZE,
-            PLAYER_LABEL_MAX_FONT_SIZE
+            Math.round(ACTOR_LABEL_FONT_SIZE * visualScale * 10) / 10,
+            ACTOR_LABEL_FONT_SIZE,
+            ACTOR_LABEL_MAX_FONT_SIZE
         )
         if (fontSize !== this.labelFontSize) {
             this.labelFontSize = fontSize
