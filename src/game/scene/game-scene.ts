@@ -38,6 +38,8 @@ export class GameScene extends Phaser.Scene {
     private cullFrame = 0
     private readonly heldKeys = new Set<string>()
     private pointerWorld = new Phaser.Math.Vector2()
+    private lastUpdateTime = 0
+
     constructor() {
         super({ key: SCENE_KEY })
     }
@@ -70,7 +72,7 @@ export class GameScene extends Phaser.Scene {
         this.physics.add.overlap(this.actorCells, this.foods, (cellObject, foodObject) => {
             const food = foodObject as Food
             if (!food.active) return
-            ;(cellObject as ActorCell).addMass(food.mass)
+                ; (cellObject as ActorCell).addMass(food.mass)
             this.foods.recycle(food)
         })
         this.physics.add.overlap(
@@ -79,7 +81,7 @@ export class GameScene extends Phaser.Scene {
             (cellObject, massObject) => {
                 const mass = massObject as EjectedMass
                 if (!mass.active || this.time.now - mass.activatedAt < EJECT_EAT_DELAY_MS) return
-                ;(cellObject as ActorCell).addMass(mass.mass)
+                    ; (cellObject as ActorCell).addMass(mass.mass)
                 mass.deactivate()
             }
         )
@@ -140,6 +142,23 @@ export class GameScene extends Phaser.Scene {
         if (++this.cullFrame % FOOD_CULL_INTERVAL === 0) {
             this.foods.cull(this.cameras.main.worldView)
         }
+        if (this.lastUpdateTime === 0) {
+            this.lastUpdateTime = this.time.now
+
+        }
+
+        if (this.time.now - this.lastUpdateTime >= 3000) {
+            const scoreboard = this.actors
+                .filter(actor => actor.isAlive)
+                .map(actor => ({
+                    name: actor.name,
+                    score: actor.cells.filter(cell => cell.active).reduce((total, cell) => total + (cell.active ? cell.currentMass : 0), 0)
+                }))
+            this.game.events.emit('scoreboardUpdate', scoreboard)
+            this.lastUpdateTime = this.time.now
+        }
+
+
     }
     private canEat(predator: ActorCell, prey: ActorCell) {
         if (!predator.active || !prey.active) return false
