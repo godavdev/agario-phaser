@@ -1,18 +1,21 @@
 import Phaser from 'phaser'
-import { CAMERA_BACKGROUND_COLOR, CAMERA_FOLLOW_LERP, DEFAULT_PLAYER_NAME, MAX_DELTA_MS, POINTER_COUNT, SCENE_KEY, SPAWN_MARGIN, WORLD_SIZE } from '../constants'
+import { CAMERA_BACKGROUND_COLOR, CAMERA_FOLLOW_LERP, DEFAULT_PLAYER_NAME, FOOD_CULL_INTERVAL, SCENE_KEY, SPAWN_MARGIN, WORLD_SIZE } from '../constants'
 import { Player } from '../objects/player'
 import { GridBackground } from '../objects/grid-background'
+import { FoodGroup } from '../objects/food-group'
+import type { Food } from '../objects/food'
 
 interface SceneInit {
-    playerName: string
+    playerName?: string
 }
 
 export class GameScene extends Phaser.Scene {
     private playerName = DEFAULT_PLAYER_NAME
     private player!: Player
     private hasPointerInput = false
+    private foods!: FoodGroup
+    private cullFrame = 0
 
-    private target = new Phaser.Math.Vector2()
     private pointerWorld = new Phaser.Math.Vector2()
 
     constructor() {
@@ -20,8 +23,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     init(data: SceneInit) {
-        const name = data.playerName.trim()
-        this.playerName = name
+        this.playerName = data?.playerName?.trim() || DEFAULT_PLAYER_NAME
     }
 
     create() {
@@ -30,6 +32,7 @@ export class GameScene extends Phaser.Scene {
         camera.setBounds(0, 0, WORLD_SIZE, WORLD_SIZE)
 
         this.add.existing(new GridBackground(this))
+        this.foods = new FoodGroup(this)
 
         const spawnX = Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN)
         const spawnY = Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN)
@@ -37,33 +40,34 @@ export class GameScene extends Phaser.Scene {
         this.add.existing(this.player)
         camera.startFollow(this.player, false, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP)
 
-        this.input.addPointer(POINTER_COUNT)
+        this.physics.add.overlap(this.player, this.foods, (_player, food) => {
+            if (!(food as Food).active) return
+            this.player.addMass((food as Food).mass)
+            this.foods.recycle(food as Food)
+        })
+
+        this.foods.cull(camera.worldView)
+
         this.input.on('pointermove', this.markPointer, this)
         this.input.on('pointerdown', this.markPointer, this)
     }
 
-    update(_time: number, delta: number) {
-
-        const dt = Math.min(delta, MAX_DELTA_MS) / 1000
-
+    update(_time: number, _delta: number) {
         if (this.hasPointerInput) {
             this.cameras.main.getWorldPoint(
                 this.input.activePointer.x,
                 this.input.activePointer.y,
                 this.pointerWorld
             )
-            this.target.copy(this.pointerWorld)
-        }
-        else {
-            this.target.set(this.player.x, this.player.y)
+            this.player.setTarget(this.pointerWorld.x, this.pointerWorld.y)
         }
 
-        this.player.update(dt, this.target.x, this.target.y)
-
+        if (++this.cullFrame % FOOD_CULL_INTERVAL === 0) {
+            this.foods.cull(this.cameras.main.worldView)
+        }
     }
 
     private markPointer() {
         this.hasPointerInput = true
     }
-
 }

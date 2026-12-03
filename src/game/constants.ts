@@ -14,10 +14,34 @@ export const BORDER_LINE_WIDTH = 7
 export const BORDER_LINE_ALPHA = 1
 export const BACKGROUND_DEPTH = -10
 
+
+export const PLAYER_START_MASS = 100
+/** Tope de masa: evita que el radio supere la mitad del mundo y rompa el clamp de posición. */
+export const PLAYER_MAX_MASS = 25000
+export const MASS_RADIUS_FACTOR = 2.4
+
+export const massToRadius = (mass: number) => { return Math.sqrt(Math.max(0, mass)) * MASS_RADIUS_FACTOR }
+
+export const SPEED_MASS_EXPONENT = 0.5
+export const MIN_SPEED_FACTOR = 0.5
+
+export const FOOD_COUNT = 500
+export const FOOD_MIN_MASS = 4
+export const FOOD_MAX_MASS = 12
+export const FOOD_COLORS = [
+    0xf43f5e, 0x6366f1, 0x22d3ee, 0x16a34a, 0xfacc15, 0xf97316, 0x8b5cf6,
+    0x14b8a6, 0x10b981, 0x3b82f6, 0xf43f5e, 0xfbbf24, 0x84cc16, 0x06b6d4,
+    0xe11d48, 0x7c3aed, 0xf59e0b, 0x10b981, 0x3b82f6,
+]
+export const FOOD_EDGE_MARGIN = 24
+export const FOOD_DEPTH = 0
+export const FOOD_CULL_MARGIN = 80
+export const FOOD_CULL_INTERVAL = 6
+
 // ---------------------------------------------------------------------------
 // Jugador
 // ---------------------------------------------------------------------------
-export const PLAYER_RADIUS = 24
+export const PLAYER_RADIUS = massToRadius(PLAYER_START_MASS)
 export const PLAYER_COLOR = 0xf43f5e
 export const PLAYER_STROKE_COLOR = 0x0b1220
 export const PLAYER_STROKE_WIDTH = 3
@@ -28,6 +52,8 @@ export const PLAYER_HIGHLIGHT_OFFSET_Y = -7
 export const PLAYER_HIGHLIGHT_RADIUS = 8
 export const PLAYER_HIGHLIGHT_COLOR = 0xffffff
 export const PLAYER_HIGHLIGHT_ALPHA = 0.15
+/** Los elementos visuales escalan con la célula, pero se limitan para no resultar ilegibles. */
+export const PLAYER_VISUAL_MAX_SCALE = 4
 export const PLAYER_LABEL_FONT_FAMILY = 'Arial, sans-serif'
 export const PLAYER_LABEL_FONT_SIZE = '18px'
 export const PLAYER_LABEL_COLOR = '#ffffff'
@@ -53,7 +79,6 @@ export const MOVE_BRAKE_DISTANCE = 45
 export const SCENE_KEY = 'GameScene'
 export const CAMERA_BACKGROUND_COLOR = '#ffffff'
 export const CAMERA_FOLLOW_LERP = 0.15
-export const POINTER_COUNT = 2
 export const MAX_DELTA_MS = 50
 
 // ---------------------------------------------------------------------------

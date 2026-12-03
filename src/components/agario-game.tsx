@@ -26,7 +26,7 @@ export const AgarioGame = ({ name }: AgarioGameProps) => {
                 }
             }
             finally {
-                setLoading(false)
+                if (!cancelled) setLoading(false)
             }
         }
 
@@ -39,7 +39,7 @@ export const AgarioGame = ({ name }: AgarioGameProps) => {
             }
         }
 
-    }, [])
+    }, [name])
 
     return <main className="absolute w-screen h-screen inset-0 z-0 bg-white">
         <div ref={hostRef} className="w-full h-full inset-0"></div>
