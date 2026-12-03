@@ -1,9 +1,7 @@
 import Phaser from 'phaser';
 import { CAMERA_BACKGROUND_COLOR, CANVAS_AUTO_ROUND, DISABLE_CONTEXT_MENU, GAME_HEIGHT, GAME_WIDTH, RENDER_ANTIALIAS, SCENE_KEY, SHOW_BANNER } from './constants';
 import { GameScene } from './scene/game-scene';
-
 export const createGame = (parent: HTMLElement, actorName: string): Phaser.Game => {
-
     const config: Phaser.Types.Core.GameConfig = {
         type: Phaser.AUTO,
         parent,
@@ -32,9 +30,5 @@ export const createGame = (parent: HTMLElement, actorName: string): Phaser.Game 
             }
         }
     };
-
     return new Phaser.Game(config);
-
 }
-
-

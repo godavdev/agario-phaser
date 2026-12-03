@@ -21,11 +21,9 @@ import type { EjectedMass } from '../objects/ejected-mass'
 import { GridBackground } from '../objects/grid-background'
 import { FoodGroup } from '../objects/food-group'
 import type { Food } from '../objects/food'
-
 interface SceneInit {
     actorName?: string
 }
-
 export class GameScene extends Phaser.Scene {
     private actorName = DEFAULT_ACTOR_NAME
     private humanActor!: Actor
@@ -39,25 +37,19 @@ export class GameScene extends Phaser.Scene {
     private foods!: FoodGroup
     private cullFrame = 0
     private readonly heldKeys = new Set<string>()
-
     private pointerWorld = new Phaser.Math.Vector2()
-
     constructor() {
         super({ key: SCENE_KEY })
     }
-
     init(data: SceneInit) {
         this.actorName = data?.actorName?.trim() || DEFAULT_ACTOR_NAME
     }
-
     create() {
         const camera = this.cameras.main
         camera.setBackgroundColor(CAMERA_BACKGROUND_COLOR)
         camera.setBounds(0, 0, WORLD_SIZE, WORLD_SIZE)
-
         this.add.existing(new GridBackground(this))
         this.foods = new FoodGroup(this)
-
         const spawnX = Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN)
         const spawnY = Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN)
         this.humanActor = new Actor(this, spawnX, spawnY, this.actorName)
@@ -75,14 +67,12 @@ export class GameScene extends Phaser.Scene {
             for (const cell of actor.cells) this.actorByCell.set(cell, actor)
         }
         this.ejectedMasses = this.actors.flatMap(actor => actor.ejectedMasses)
-
         this.physics.add.overlap(this.actorCells, this.foods, (cellObject, foodObject) => {
             const food = foodObject as Food
             if (!food.active) return
             ;(cellObject as ActorCell).addMass(food.mass)
             this.foods.recycle(food)
         })
-
         this.physics.add.overlap(
             this.actorCells,
             this.ejectedMasses,
@@ -93,7 +83,6 @@ export class GameScene extends Phaser.Scene {
                 mass.deactivate()
             }
         )
-
         this.physics.add.overlap(
             this.actorCells,
             this.actorCells,
@@ -114,21 +103,16 @@ export class GameScene extends Phaser.Scene {
                     (this.canEat(firstCell, secondCell) || this.canEat(secondCell, firstCell))
             }
         )
-
         camera.startFollow(this.humanActor.cameraFocus, false, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP)
         this.foods.cull(camera.worldView)
-
         this.input.on('pointermove', this.markPointer, this)
         this.input.on('pointerdown', this.markPointer, this)
-
         const keyboard = this.input.keyboard
         if (keyboard) {
-            // Si se pierde el foco con una tecla presionada no llega el keyup.
             this.game.events.on(Phaser.Core.Events.BLUR, this.releaseKeys, this)
             this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
                 this.game.events.off(Phaser.Core.Events.BLUR, this.releaseKeys, this)
             })
-
             this.registerOneShotKey('SPACE', () => {
                 const aim = this.getAim()
                 this.humanActor.split(aim.x, aim.y)
@@ -139,7 +123,6 @@ export class GameScene extends Phaser.Scene {
             })
         }
     }
-
     update(_time: number, delta: number) {
         if (this.hasPointerInput) {
             this.cameras.main.getWorldPoint(
@@ -149,40 +132,32 @@ export class GameScene extends Phaser.Scene {
             )
             this.humanActor.setTarget(this.pointerWorld.x, this.pointerWorld.y)
         }
-
-        // La IA, la fusión y la física lógica se actualizan para todos los actores,
-        // independientemente de si Phaser los dibuja dentro del viewport.
         for (const bot of this.bots) {
             bot.updateAI(delta, this.foods.getChildren() as Food[], this.actors)
         }
         for (const actor of this.actors) actor.update()
         this.updateRespawns(delta)
-
         if (++this.cullFrame % FOOD_CULL_INTERVAL === 0) {
             this.foods.cull(this.cameras.main.worldView)
         }
     }
-
     private canEat(predator: ActorCell, prey: ActorCell) {
         if (!predator.active || !prey.active) return false
         if (predator.currentMass < prey.currentMass * ACTOR_EAT_MASS_RATIO) return false
         const distance = Phaser.Math.Distance.Between(predator.x, predator.y, prey.x, prey.y)
         return distance <= predator.radius - prey.radius * 0.25
     }
-
     private updateRespawns(delta: number) {
         for (const actor of this.actors) {
             if (actor.isAlive) {
                 this.respawnTimers.delete(actor)
                 continue
             }
-
             const remaining = (this.respawnTimers.get(actor) ?? ACTOR_RESPAWN_DELAY_MS) - delta
             if (remaining > 0) {
                 this.respawnTimers.set(actor, remaining)
                 continue
             }
-
             actor.respawn(
                 Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN),
                 Phaser.Math.Between(SPAWN_MARGIN, WORLD_SIZE - SPAWN_MARGIN)
@@ -190,16 +165,12 @@ export class GameScene extends Phaser.Scene {
             this.respawnTimers.delete(actor)
         }
     }
-
     private markPointer() {
         this.hasPointerInput = true
     }
-
-    /** Registra una acción de un solo disparo por pulsación, sin repeticiones. */
     private registerOneShotKey(key: string, action: () => void) {
         const keyboard = this.input.keyboard
         if (!keyboard) return
-
         keyboard.addCapture(key)
         keyboard.on(`keydown-${key}`, (event: KeyboardEvent) => {
             if (event.repeat || this.heldKeys.has(key)) return
@@ -208,12 +179,9 @@ export class GameScene extends Phaser.Scene {
         }, this)
         keyboard.on(`keyup-${key}`, () => this.heldKeys.delete(key), this)
     }
-
     private releaseKeys() {
         this.heldKeys.clear()
     }
-
-    /** Dirección de split y expulsión: el cursor si ya se movió, o hacia arriba por defecto. */
     private getAim(): Phaser.Math.Vector2 {
         if (!this.hasPointerInput) {
             return this.pointerWorld.set(this.humanActor.cameraFocus.x, this.humanActor.cameraFocus.y - 100)

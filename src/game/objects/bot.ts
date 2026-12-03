@@ -10,37 +10,28 @@ import {
 } from '../constants'
 import type { Food } from './food'
 import { Actor } from './actor'
-
 const MAX_FOOD_TARGET_DISTANCE = 900
 const BOT_EJECTED_MASS_CAPACITY = 0
-
-/** Actor local autónomo: busca comida, huye de actores mayores y deambula si no encuentra objetivos. */
 export class BotActor extends Actor {
     private thinkElapsed = 0
     private splitCooldown = 0
     private readonly wanderTarget = new Phaser.Math.Vector2()
     private hasWanderTarget = false
-
     constructor(scene: Phaser.Scene, x: number, y: number, name: string, color: number) {
         super(scene, x, y, name, color, BOT_EJECTED_MASS_CAPACITY)
     }
-
-    /** Se invoca desde el update de escena, sin depender de que el actor esté en cámara. */
     updateAI(delta: number, foods: Food[], actors: Actor[]) {
         this.splitCooldown = Math.max(0, this.splitCooldown - delta)
         this.thinkElapsed += delta
         if (this.thinkElapsed < BOT_THINK_INTERVAL_MS) return
         this.thinkElapsed %= BOT_THINK_INTERVAL_MS
-
         const focus = this.cameraFocus
         const ownMass = this.cells.reduce(
             (largest, cell) => cell.active ? Math.max(largest, cell.currentMass) : largest,
             0
         )
         if (ownMass <= 0) return
-
         let nearestThreat: { x: number; y: number; distance: number } | undefined
-
         for (const actor of actors) {
             if (actor === this) continue
             for (const cell of actor.cells) {
@@ -51,7 +42,6 @@ export class BotActor extends Actor {
                 }
             }
         }
-
         if (nearestThreat) {
             const dx = focus.x - nearestThreat.x
             const dy = focus.y - nearestThreat.y
@@ -63,7 +53,6 @@ export class BotActor extends Actor {
             )
             return
         }
-
         let nearestPrey: { cell: Actor['cells'][number]; distance: number } | undefined
         if (this.splitCooldown === 0) {
             for (const actor of actors) {
@@ -74,7 +63,6 @@ export class BotActor extends Actor {
                         ownCell.currentMass >= SPLIT_MIN_MASS &&
                         ownCell.currentMass / 2 >= cell.currentMass * ACTOR_EAT_MASS_RATIO
                     )) continue
-
                     const distance = Phaser.Math.Distance.Between(focus.x, focus.y, cell.x, cell.y)
                     if (distance < BOT_SPLIT_RANGE && (!nearestPrey || distance < nearestPrey.distance)) {
                         nearestPrey = { cell, distance }
@@ -82,14 +70,12 @@ export class BotActor extends Actor {
                 }
             }
         }
-
         if (nearestPrey) {
             this.split(nearestPrey.cell.x, nearestPrey.cell.y)
             this.splitCooldown = BOT_SPLIT_COOLDOWN_MS
             this.setTarget(nearestPrey.cell.x, nearestPrey.cell.y)
             return
         }
-
         let nearestFood: Food | undefined
         let nearestFoodDistance = MAX_FOOD_TARGET_DISTANCE
         for (const food of foods) {
@@ -100,14 +86,11 @@ export class BotActor extends Actor {
                 nearestFoodDistance = distance
             }
         }
-
         if (nearestFood) {
             this.hasWanderTarget = false
             this.setTarget(nearestFood.x, nearestFood.y)
             return
         }
-
-        // Conserva el rumbo entre decisiones para no cambiar de dirección cada medio segundo.
         if (!this.hasWanderTarget || Phaser.Math.Distance.Between(
             focus.x,
             focus.y,
