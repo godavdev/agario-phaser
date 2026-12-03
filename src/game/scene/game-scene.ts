@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
-import { CAMERA_BACKGROUND_COLOR, CAMERA_FOLLOW_LERP, DEFAULT_PLAYER_NAME, FOOD_CULL_INTERVAL, SCENE_KEY, SPAWN_MARGIN, WORLD_SIZE } from '../constants'
+import { CAMERA_BACKGROUND_COLOR, CAMERA_FOLLOW_LERP, DEFAULT_PLAYER_NAME, EJECT_EAT_DELAY_MS, FOOD_CULL_INTERVAL, SCENE_KEY, SPAWN_MARGIN, WORLD_SIZE } from '../constants'
 import { Player } from '../objects/player'
+import type { EjectedMass } from '../objects/ejected-mass'
 import type { PlayerCell } from '../objects/player-cell'
 import { GridBackground } from '../objects/grid-background'
 import { FoodGroup } from '../objects/food-group'
@@ -16,7 +17,7 @@ export class GameScene extends Phaser.Scene {
     private hasPointerInput = false
     private foods!: FoodGroup
     private cullFrame = 0
-    private spaceHeld = false
+    private readonly heldKeys = new Set<string>()
 
     private pointerWorld = new Phaser.Math.Vector2()
 
@@ -49,6 +50,17 @@ export class GameScene extends Phaser.Scene {
             })
         }
 
+        this.physics.add.overlap(
+            this.player.cells,
+            this.player.ejectedMasses,
+            (cellObject, massObject) => {
+                const mass = massObject as EjectedMass
+                if (!mass.active || this.time.now - mass.activatedAt < EJECT_EAT_DELAY_MS) return
+                ;(cellObject as PlayerCell).addMass(mass.mass)
+                mass.deactivate()
+            }
+        )
+
         camera.startFollow(this.player.cameraFocus, false, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP)
         this.foods.cull(camera.worldView)
 
@@ -57,14 +69,19 @@ export class GameScene extends Phaser.Scene {
 
         const keyboard = this.input.keyboard
         if (keyboard) {
-            keyboard.addCapture('SPACE')
-            keyboard.on('keydown-SPACE', this.handleSplit, this)
-            keyboard.on('keyup-SPACE', this.releaseSplit, this)
-
-            // Si se pierde el foco con la tecla presionada no llega el keyup.
-            this.game.events.on(Phaser.Core.Events.BLUR, this.releaseSplit, this)
+            // Si se pierde el foco con una tecla presionada no llega el keyup.
+            this.game.events.on(Phaser.Core.Events.BLUR, this.releaseKeys, this)
             this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-                this.game.events.off(Phaser.Core.Events.BLUR, this.releaseSplit, this)
+                this.game.events.off(Phaser.Core.Events.BLUR, this.releaseKeys, this)
+            })
+
+            this.registerOneShotKey('SPACE', () => {
+                const aim = this.getAim()
+                this.player.split(aim.x, aim.y)
+            })
+            this.registerOneShotKey('W', () => {
+                const aim = this.getAim()
+                this.player.eject(this.time.now, aim.x, aim.y)
             })
         }
     }
@@ -90,20 +107,25 @@ export class GameScene extends Phaser.Scene {
         this.hasPointerInput = true
     }
 
-    /** Un split por pulsación: ignora los keydown automáticos y eventos duplicados. */
-    private handleSplit(event: KeyboardEvent) {
-        if (event.repeat || this.spaceHeld) return
-        this.spaceHeld = true
+    /** Registra una acción de un solo disparo por pulsación, sin repeticiones. */
+    private registerOneShotKey(key: string, action: () => void) {
+        const keyboard = this.input.keyboard
+        if (!keyboard) return
 
-        const aim = this.getAim()
-        this.player.split(aim.x, aim.y)
+        keyboard.addCapture(key)
+        keyboard.on(`keydown-${key}`, (event: KeyboardEvent) => {
+            if (event.repeat || this.heldKeys.has(key)) return
+            this.heldKeys.add(key)
+            action()
+        }, this)
+        keyboard.on(`keyup-${key}`, () => this.heldKeys.delete(key), this)
     }
 
-    private releaseSplit() {
-        this.spaceHeld = false
+    private releaseKeys() {
+        this.heldKeys.clear()
     }
 
-    /** Dirección del split: el cursor si ya se movió, o hacia arriba por defecto. */
+    /** Dirección de split y expulsión: el cursor si ya se movió, o hacia arriba por defecto. */
     private getAim(): Phaser.Math.Vector2 {
         if (!this.hasPointerInput) {
             return this.pointerWorld.set(this.player.cameraFocus.x, this.player.cameraFocus.y - 100)

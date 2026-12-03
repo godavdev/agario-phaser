@@ -82,6 +82,27 @@ export const CELL_MERGE_DELAY_MS = 15000
 export const CELL_MERGE_DISTANCE_FACTOR = 0.9
 
 // ---------------------------------------------------------------------------
+// Masa expulsada con W
+// ---------------------------------------------------------------------------
+/** Masa fija de cada pieza expulsada: siempre tiene el mismo tamaño. */
+export const EJECT_MASS = 15
+/** Masa mínima para expulsar: la inicial del jugador más la pieza que se lanza. */
+export const EJECT_MIN_CELL_MASS = PLAYER_START_MASS + EJECT_MASS
+export const EJECT_LAUNCH_SPEED = 650
+/** Desaceleración constante (px/s²): la pieza se detiene al agotar su velocidad. */
+export const EJECT_DRAG = 900
+/** Separación extra respecto al borde de la célula que la expulsa. */
+export const EJECT_SPAWN_GAP = 3
+/** Retardo antes de que una célula pueda volver a comer la masa que expulsó. */
+export const EJECT_EAT_DELAY_MS = 500
+/** Tope de piezas en la reserva; al llenarse se reutiliza la más antigua. */
+export const MAX_EJECTED_MASSES = 100
+export const EJECTED_MASS_COLOR = PLAYER_COLOR
+export const EJECTED_MASS_STROKE_COLOR = PLAYER_STROKE_COLOR
+export const EJECTED_MASS_STROKE_WIDTH = 1
+export const EJECTED_MASS_DEPTH = 0.5
+
+// ---------------------------------------------------------------------------
 // Movimiento
 // ---------------------------------------------------------------------------
 export const MOVE_SPEED = 270

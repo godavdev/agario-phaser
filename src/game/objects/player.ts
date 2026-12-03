@@ -1,18 +1,25 @@
 import Phaser from 'phaser'
 import {
     CELL_MERGE_DISTANCE_FACTOR,
+    EJECT_MASS,
+    EJECT_MIN_CELL_MASS,
+    EJECT_SPAWN_GAP,
+    MAX_EJECTED_MASSES,
     PLAYER_MAX_CELLS,
     PLAYER_START_MASS,
     SPLIT_LAUNCH_SPEED,
     SPLIT_MIN_MASS,
     SPLIT_SPAWN_GAP,
 } from '../constants'
+import { EjectedMass } from './ejected-mass'
 import { PlayerCell } from './player-cell'
 
 /** Gestiona las células del jugador: split, fusión y centro de masa para la cámara. */
 export class Player {
     /** Todas las células, incluidas las que están en la reserva. La escena registra aquí los overlaps. */
     readonly cells: PlayerCell[] = []
+    private readonly ejectedPool: EjectedMass[] = []
+    private nextEjectedIndex = 0
     private readonly focus = new Phaser.Math.Vector2()
     private readonly target = new Phaser.Math.Vector2()
 
@@ -25,12 +32,24 @@ export class Player {
             this.cells.push(cell)
         }
         this.cells[0].activate(x, y, PLAYER_START_MASS, x, y)
+
+        for (let i = 0; i < MAX_EJECTED_MASSES; i++) {
+            const mass = new EjectedMass(scene)
+            scene.add.existing(mass)
+            this.ejectedPool.push(mass)
+        }
+
         this.updateFocus()
     }
 
     /** Centro de masa del jugador: el punto que debe seguir la cámara. */
     get cameraFocus() {
         return this.focus
+    }
+
+    /** Todas las piezas expulsadas, activas o en reserva. La escena registra aquí el overlap. */
+    get ejectedMasses(): EjectedMass[] {
+        return this.ejectedPool
     }
 
     setTarget(x: number, y: number) {
@@ -71,6 +90,33 @@ export class Player {
             )
             newCell.launch(directionX, directionY, SPLIT_LAUNCH_SPEED)
             freeCells--
+        }
+    }
+
+    /** Expulsa una pieza de masa fija desde cada célula, lanzada hacia el punto indicado. */
+    eject(now: number, aimX: number, aimY: number) {
+        for (const cell of this.cells) {
+            if (!cell.active || cell.currentMass < EJECT_MIN_CELL_MASS) continue
+
+            const dx = aimX - cell.x
+            const dy = aimY - cell.y
+            const length = Math.hypot(dx, dy)
+            const directionX = length > 0 ? dx / length : 0
+            const directionY = length > 0 ? dy / length : -1
+
+            // Reserva circular: si se llena, se reutiliza la pieza más antigua.
+            const mass = this.ejectedPool[this.nextEjectedIndex]
+            this.nextEjectedIndex = (this.nextEjectedIndex + 1) % MAX_EJECTED_MASSES
+
+            cell.removeMass(EJECT_MASS)
+            const distance = cell.radius + mass.radius + EJECT_SPAWN_GAP
+            mass.activate(
+                cell.x + directionX * distance,
+                cell.y + directionY * distance,
+                directionX,
+                directionY,
+                now
+            )
         }
     }
 

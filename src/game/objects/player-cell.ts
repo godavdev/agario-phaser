@@ -118,6 +118,11 @@ export class PlayerCell extends Phaser.GameObjects.Container {
         this.syncSize()
     }
 
+    removeMass(amount: number) {
+        this.mass = Math.max(0, this.mass - Math.max(0, amount))
+        this.syncSize()
+    }
+
     /** Desplaza la célula respetando los bordes del mundo (lo usa la colisión entre células). */
     translate(dx: number, dy: number) {
         this.x = Phaser.Math.Clamp(this.x + dx, this.radius, WORLD_SIZE - this.radius)
